@@ -20,6 +20,7 @@
   let courseFilter = 'current';
   let planningWeek = weekStart(isoToday);
   let chartWeek = weekStart(isoToday);
+  let breakdownDay = null;
 
   function localDate(date) { const d = new Date(date); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
   function weekStart(date) { const d=new Date(`${date}T12:00:00`);d.setDate(d.getDate()-((d.getDay()+6)%7));return localDate(d); }
@@ -143,6 +144,7 @@
     $('week-bars').innerHTML=currentHrs.map(h=>`<i style="height:${h?Math.max(4,Math.min(14,h/Math.max(2,...currentHrs)*14)):3}px"></i>`).join('');
   }
   function openCourseTimeBreakdown(day=null){
+    breakdownDay=day;
     const days=day?[day]:weekDaysFrom(chartWeek);
     const totals=new Map(data.courses.map(c=>[c.id,{course:c,minutes:0}]));
     for(const session of data.sessions){
@@ -158,8 +160,13 @@
     $('course-time-title').textContent=day?'Daily time by course or goal':'Time by course or goal';
     $('course-time-total').textContent=day?`${formatDuration(total)} logged that day`:`${formatDuration(total)} total this week`;
     const max=Math.max(1,...rows.map(row=>row.minutes));
-    $('course-time-list').innerHTML=rows.length?rows.map(({course,minutes})=>`<div class="course-time-row"><div class="course-time-label"><strong>${esc(course.name)}</strong><span>${formatDuration(minutes)}</span></div><div class="course-time-track"><i style="width:${minutes?Math.max(2,minutes/max*100):0}%"></i></div></div>`).join(''):'<div class="empty-state">No courses or goals yet.</div>';
-    $('course-time-dialog').showModal();
+    if(day){
+      const sessions=data.sessions.filter(s=>s.date===day).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
+      $('course-time-list').innerHTML=sessions.length?sessions.map(session=>`<div class="session-time-row"><div class="session-time-copy"><strong>${esc(courseName(session.courseId))}</strong><small>${esc(session.activity|| (session.source==='manual'?'Manual study log':'Timed study session'))}</small></div><form class="session-time-edit" data-session-edit="${esc(session.id)}"><label class="sr-only" for="minutes-${esc(session.id)}">Duration in minutes</label><input id="minutes-${esc(session.id)}" name="minutes" type="number" min="1" max="1440" step="1" value="${Number(session.minutes)||1}" required><span>min</span><button class="button button-soft" type="submit">Save</button></form></div>`).join(''):'<div class="empty-state">No study sessions logged for this day.</div>';
+    }else{
+      $('course-time-list').innerHTML=rows.length?rows.map(({course,minutes})=>`<div class="course-time-row"><div class="course-time-label"><strong>${esc(course.name)}</strong><span>${formatDuration(minutes)}</span></div><div class="course-time-track"><i style="width:${minutes?Math.max(2,minutes/max*100):0}%"></i></div></div>`).join(''):'<div class="empty-state">No courses or goals yet.</div>';
+    }
+    if(!$('course-time-dialog').open)$('course-time-dialog').showModal();
   }
   function renderGates() {
     const courses=data.courses.filter(c=>c.kind==='current');
@@ -209,10 +216,17 @@
   function checkout(){finishActiveSession(Date.now());}
   window.addEventListener('pagehide',()=>finishActiveSession(Date.now(),false));
   function showSessionDialog(){if(!data.courses.length){$('course-dialog').showModal();return;}$('session-date').value=isoToday;$('session-dialog').showModal();}
-  $('checkin-btn').addEventListener('click',startSession);$('timer-main').addEventListener('click',startSession);$('quick-plan-btn').addEventListener('click',showSessionDialog);$('plan-session-btn').addEventListener('click',showSessionDialog);
+  $('checkin-btn').addEventListener('click',startSession);$('timer-main').addEventListener('click',startSession);$('plan-session-btn').addEventListener('click',showSessionDialog);
   $('week-chart').addEventListener('click',e=>{const bar=e.target.closest('[data-day]');openCourseTimeBreakdown(bar?.dataset.day||null);});
   $('week-chart').addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const bar=e.target.closest('[data-day]');if(!bar)return;e.preventDefault();openCourseTimeBreakdown(bar.dataset.day);});
   $('chart-week-select').addEventListener('change',e=>{chartWeek=e.target.value;renderWeek();});
+  $('course-time-list').addEventListener('submit',e=>{
+    const form=e.target.closest('[data-session-edit]');if(!form)return;e.preventDefault();
+    const session=data.sessions.find(item=>item.id===form.dataset.sessionEdit);
+    const minutes=Number(form.elements.minutes.value);
+    if(!session||!Number.isInteger(minutes)||minutes<1||minutes>1440)return;
+    session.minutes=minutes;save();render();openCourseTimeBreakdown(breakdownDay);
+  });
   $('cloud-account-btn').addEventListener('click',()=>{$('cloud-dialog-title').textContent=cloudUser?'Study sync':cloudClient?'Sign in to sync':'Set up study sync';setCloudMessage('');$('cloud-dialog').showModal();});
   $('cloud-auth-form').addEventListener('submit',async e=>{e.preventDefault();if(!cloudClient)return;setCloudMessage('Signing in…');const {error}=await cloudClient.auth.signInWithPassword({email:$('cloud-email').value.trim(),password:$('cloud-password').value});setCloudMessage(error?error.message:'Signed in. Loading your study data…');});
   $('cloud-signup').addEventListener('click',async()=>{if(!cloudClient||!$('cloud-auth-form').reportValidity())return;setCloudMessage('Creating your account…');const {data:result,error}=await cloudClient.auth.signUp({email:$('cloud-email').value.trim(),password:$('cloud-password').value});if(error)setCloudMessage(error.message);else if(!result.session)setCloudMessage('Check your email for the confirmation link, then sign in here.');else setCloudMessage('Account created. Syncing your study data…');});
