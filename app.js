@@ -169,6 +169,30 @@
     }
     if(!$('course-time-dialog').open)$('course-time-dialog').showModal();
   }
+  function durationText(minutes){const hours=Math.floor(minutes/60),rest=minutes%60;return hours?`${hours} h${rest?` ${rest} min`:''}`:`${rest} min`;}
+  function renderStudyStats(){
+    const from=$('stats-start-date').value,to=$('stats-end-date').value;
+    if(!from||!to||from>to){$('stats-summary').textContent='Choose a valid start and end date.';$('stats-course-list').innerHTML='';return;}
+    const sessions=data.sessions.filter(s=>s.date>=from&&s.date<=to);
+    const totals=new Map(data.courses.map(course=>[course.id,{course,minutes:0}]));
+    for(const session of sessions){
+      const item=totals.get(session.courseId);
+      if(item)item.minutes+=Number(session.minutes)||0;
+      else totals.set(session.courseId,{course:{name:'Other study'},minutes:Number(session.minutes)||0});
+    }
+    const rows=[...totals.values()].sort((a,b)=>b.minutes-a.minutes||a.course.name.localeCompare(b.course.name));
+    const total=sessions.reduce((sum,session)=>sum+(Number(session.minutes)||0),0);
+    $('stats-summary').textContent=`${durationText(total)} across ${sessions.length} ${sessions.length===1?'session':'sessions'}`;
+    const max=Math.max(1,...rows.map(row=>row.minutes));
+    $('stats-course-list').innerHTML=rows.length?rows.map(({course,minutes})=>`<div class="course-time-row"><div class="course-time-label"><strong>${esc(course.name)}</strong><span>${durationText(minutes)}</span></div><div class="course-time-track"><i style="width:${minutes?Math.max(2,minutes/max*100):0}%"></i></div></div>`).join(''):'<div class="empty-state">No courses or goals yet.</div>';
+  }
+  function openStudyStats(){
+    const end=new Date(`${isoToday}T12:00:00`);const start=new Date(end);start.setDate(start.getDate()-29);
+    $('stats-start-date').max=isoToday;$('stats-end-date').max=isoToday;
+    if(!$('stats-start-date').value)$('stats-start-date').value=localDate(start);
+    if(!$('stats-end-date').value)$('stats-end-date').value=isoToday;
+    renderStudyStats();$('study-stats-dialog').showModal();
+  }
   function renderToday() {
     const plan=data.plans.find(p=>p.date===isoToday);
     if(plan){$('session-focus-title').textContent=courseName(plan.courseId);$('session-focus-subtitle').textContent=plan.intention||'Planned focus for today';$('session-duration').textContent=`${plan.minutes} min planned`;}
@@ -220,6 +244,8 @@
   $('week-chart').addEventListener('click',e=>{const bar=e.target.closest('[data-day]');openCourseTimeBreakdown(bar?.dataset.day||null);});
   $('week-chart').addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const bar=e.target.closest('[data-day]');if(!bar)return;e.preventDefault();openCourseTimeBreakdown(bar.dataset.day);});
   $('chart-week-select').addEventListener('change',e=>{chartWeek=e.target.value;renderWeek();});
+  $('study-stats-btn').addEventListener('click',openStudyStats);
+  $('show-study-stats').addEventListener('click',renderStudyStats);
   $('course-time-list').addEventListener('submit',e=>{
     const form=e.target.closest('[data-session-edit]');if(!form)return;e.preventDefault();
     const session=data.sessions.find(item=>item.id===form.dataset.sessionEdit);
