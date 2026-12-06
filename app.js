@@ -163,7 +163,7 @@
     const max=Math.max(1,...rows.map(row=>row.minutes));
     if(day){
       const sessions=data.sessions.filter(s=>s.date===day).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
-      $('course-time-list').innerHTML=sessions.length?sessions.map(session=>`<div class="session-time-row"><div class="session-time-copy"><strong>${esc(courseName(session.courseId))}</strong><small>${esc(session.activity|| (session.source==='manual'?'Manual study log':'Timed study session'))}</small></div><form class="session-time-edit" data-session-edit="${esc(session.id)}"><label class="sr-only" for="minutes-${esc(session.id)}">Duration in minutes</label><input id="minutes-${esc(session.id)}" name="minutes" type="number" min="1" max="1440" step="1" value="${Number(session.minutes)||1}" required><span>min</span><button class="button button-soft" type="submit">Save</button></form></div>`).join(''):'<div class="empty-state">No study sessions logged for this day.</div>';
+      $('course-time-list').innerHTML=sessions.length?sessions.map(session=>`<div class="session-time-row"><div class="session-time-copy"><strong>${esc(courseName(session.courseId))}</strong><small>${esc(session.activity|| (session.source==='manual'?'Manual study log':'Timed study session'))}</small></div><form class="session-time-edit" data-session-edit="${esc(session.id)}"><label class="sr-only" for="minutes-${esc(session.id)}">Duration in minutes</label><input id="minutes-${esc(session.id)}" name="minutes" type="number" min="1" max="1440" step="1" value="${Number(session.minutes)||1}" required><span>min</span><button class="button button-soft" type="submit">Save</button></form><button class="session-delete-button" type="button" data-session-delete="${esc(session.id)}" aria-label="Delete this study log" title="Delete this study log">×</button></div>`).join(''):'<div class="empty-state">No study sessions logged for this day.</div>';
     }else{
       $('course-time-list').innerHTML=rows.length?rows.map(({course,minutes})=>`<div class="course-time-row"><div class="course-time-label"><strong>${esc(course.name)}</strong><span>${formatDuration(minutes)}</span></div><div class="course-time-track"><i style="width:${minutes?Math.max(2,minutes/max*100):0}%"></i></div></div>`).join(''):'<div class="empty-state">No courses or goals yet.</div>';
     }
@@ -252,6 +252,12 @@
     const minutes=Number(form.elements.minutes.value);
     if(!session||!Number.isInteger(minutes)||minutes<1||minutes>1440)return;
     session.minutes=minutes;save();render();openCourseTimeBreakdown(breakdownDay);
+  });
+  $('course-time-list').addEventListener('click',e=>{
+    const button=e.target.closest('[data-session-delete]');if(!button)return;
+    const id=button.dataset.sessionDelete;const session=data.sessions.find(item=>item.id===id);
+    if(!session||!confirm(`Delete this ${session.minutes}-minute study log for “${courseName(session.courseId)}”?`))return;
+    data.sessions=data.sessions.filter(item=>item.id!==id);save();render();openCourseTimeBreakdown(breakdownDay);
   });
   $('cloud-account-btn').addEventListener('click',()=>{$('cloud-dialog-title').textContent=cloudUser?'Study sync':cloudClient?'Sign in to sync':'Set up study sync';setCloudMessage('');$('cloud-dialog').showModal();});
   $('cloud-auth-form').addEventListener('submit',async e=>{e.preventDefault();if(!cloudClient)return;setCloudMessage('Signing in…');const {error}=await cloudClient.auth.signInWithPassword({email:$('cloud-email').value.trim(),password:$('cloud-password').value});setCloudMessage(error?error.message:'Signed in. Loading your study data…');});
